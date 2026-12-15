@@ -18,6 +18,7 @@
 - **Keeps the format.** JPEG stays JPEG, PNG stays PNG, WebP stays WebP; BMP and GIF are saved as PNG, so the file name always matches what's inside.
 - **Phone photos come out upright.** The EXIF orientation is applied when a photo is opened.
 - **Remembers** the last folders, the watermark you used last time, and your size, opacity, rotation and position, plus the window's size, position and maximized state.
+- **Send feedback** from the toolbar: report a problem, ask a question or suggest an idea without leaving the app. You get a ticket number and a page to follow it, plus an answer by email if you leave an address. Diagnostic info (app version, system and its settings) is included only if you leave it ticked, and you can read it first.
 - **One copy at a time.** Starting it again (or opening a photo with it) brings the open window to the front instead of starting a second copy.
 - **Works with [pxd Toolkit](https://github.com/pxdtek/pxdToolkit):** same dark title bar as the other pxd apps, installed and kept up to date from there.
 

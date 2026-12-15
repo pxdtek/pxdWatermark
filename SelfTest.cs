@@ -171,6 +171,8 @@ internal static class SelfTest
         });
 
         CheckPlacement();
+        var feedback = Feedback.SelfTest(dir);
+        Check("Send feedback: window drawn, ticket sent to a stand-in desk", feedback.Ok, feedback.Detail);
         CheckSingleInstance();
         CheckMigration();
         // Updating before start: a fake release on a local HttpListener, temp folders only.

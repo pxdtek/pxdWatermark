@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         Ctl<Button>("OpenWatermarkButton").Click += async (_, _) => await PickWatermark();
         Ctl<Button>("SaveButton").Click += async (_, _) => await SaveStamped();
         Ctl<Button>("BatchButton").Click += async (_, _) => await BatchFolder();
+        Ctl<Button>("FeedbackButton").Click += (_, _) => Feedback.Show(this);
         Ctl<Button>("ResetButton").Click += (_, _) => SetPlacement(Placement.Default, syncSliders: true);
         Ctl<Button>("ActualSizeButton").Click += (_, _) => SetZoom(1);
         Ctl<ToggleButton>("FitToggle").IsCheckedChanged += (_, _) =>

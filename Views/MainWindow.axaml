@@ -41,6 +41,8 @@
       <Button x:Name="SaveButton" Content="Save stamped image…" Classes="primary" Margin="0,0,8,0" />
       <Button x:Name="BatchButton" Content="Batch: stamp a folder…" Margin="0,0,8,0"
               ToolTip.Tip="Stamps every image in a folder with the same position, size, opacity and rotation. Copies go into a &quot;watermarked&quot; folder inside it; the originals are not changed." />
+      <Button x:Name="FeedbackButton" Content="Send feedback" Classes="ghost" Margin="0,0,8,0"
+              ToolTip.Tip="Report a problem, ask a question or suggest an idea. You get a ticket to follow." />
     </WrapPanel>
 
     <!-- Preview and side panel -->

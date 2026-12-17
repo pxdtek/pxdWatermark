@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using pxdWatermark.Imaging;
 using pxdWatermark.Services;
 using SkiaSharp;
@@ -31,8 +32,12 @@ public partial class MainWindow : Window
     private readonly AppSettings _s;
     private SKBitmap? _photo, _watermark;
     private string? _photoPath, _watermarkPath;
-    private bool _loading, _busy;
+    private bool _loading, _busy, _placed, _saved;
     private CancellationTokenSource? _batchCancel;
+    private string? _lastOutput;   // the file (or folder) saved last, for "Open folder"
+    private int _folderCount;
+
+    private bool FolderMode => _s.Mode == "folder";
 
     public MainWindow() : this(new AppSettings())
     {
@@ -48,6 +53,7 @@ public partial class MainWindow : Window
         Content = null;
         Content = pxdStandard.pxdChrome.Wrap(this, body, "pxd Watermark", BrandIcon.Render(36));
         Ctl<ContentControl>("HeaderArt").Content = AppIcon.Art();
+        Ctl<ContentControl>("EmptyArt").Content = AppIcon.Art();
 
         _loading = true;
         Ctl<Slider>("SizeSlider").Value = Math.Round(_s.Placement.Size * 100);
@@ -64,11 +70,43 @@ public partial class MainWindow : Window
                     SliderMoved();
             };
 
-        Ctl<Button>("OpenPhotoButton").Click += async (_, _) => await PickPhoto();
-        Ctl<Button>("OpenWatermarkButton").Click += async (_, _) => await PickWatermark();
+        Ctl<Button>("OpenPhotoButton").Click += async (_, _) => await (FolderMode ? PickFolder() : PickPhoto());
+        Ctl<Button>("EmptyOpen").Click += async (_, _) => await (FolderMode ? PickFolder() : PickPhoto());
+        Ctl<Button>("OpenWatermarkButton").Click += async (_, _) =>
+        {
+            if (_s.UseText)
+                Ctl<TextBox>("WmTextBox").Focus();
+            else
+                await PickWatermark();
+        };
+        Ctl<Button>("PromptLogo").Click += async (_, _) => await PickWatermark();
+        Ctl<Button>("PromptText").Click += (_, _) => UseText(true);
+        Ctl<Button>("PlaceStep").Click += (_, _) => SetStatus("Drag the watermark on the photo, click one of the nine spots, or use the Size, Opacity and Rotation sliders.", Info);
         Ctl<Button>("SaveButton").Click += async (_, _) => await SaveStamped();
         Ctl<Button>("BatchButton").Click += async (_, _) => await BatchFolder();
         Ctl<Button>("FeedbackButton").Click += (_, _) => Feedback.Show(this);
+        Ctl<Button>("ShowFileButton").Click += (_, _) => ShowInExplorer(_lastOutput);
+
+        Ctl<ToggleButton>("ModeOne").Click += (_, _) => SetMode("one");
+        Ctl<ToggleButton>("ModeFolder").Click += (_, _) => SetMode("folder");
+        Ctl<ToggleButton>("WmLogo").Click += (_, _) => UseText(false);
+        Ctl<ToggleButton>("WmText").Click += (_, _) => UseText(true);
+        Ctl<ToggleButton>("TextLight").Click += (_, _) => SetTextDark(false);
+        Ctl<ToggleButton>("TextDark").Click += (_, _) => SetTextDark(true);
+        Ctl<TextBox>("WmTextBox").Text = _s.WatermarkText;
+        Ctl<TextBox>("WmTextBox").TextChanged += (_, _) =>
+        {
+            if (_loading)
+                return;
+            _s.WatermarkText = Ctl<TextBox>("WmTextBox").Text ?? "";
+            if (_s.UseText)
+                ApplyText();
+        };
+
+        // Drop a photo, a logo or a folder anywhere on the window.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
+        AddHandler(DragDrop.DropEvent, async (_, e) => await OnDrop(e));
         Ctl<Button>("ResetButton").Click += (_, _) => SetPlacement(Placement.Default, syncSliders: true);
         Ctl<Button>("ActualSizeButton").Click += (_, _) => SetZoom(1);
         Ctl<ToggleButton>("FitToggle").IsCheckedChanged += (_, _) =>
@@ -84,6 +122,8 @@ public partial class MainWindow : Window
         {
             _s.Placement = p;
             ShowValues();
+            MarkPlaced();
+            RefreshOverlay();
         };
         Stage.DragFinished += _s.Save;
 
@@ -96,6 +136,9 @@ public partial class MainWindow : Window
 
         BuildSpots();
         ShowValues();
+        ShowModes();
+        if (_s.UseText)
+            UseText(true);
         UpdateState();
         Closing += (_, _) =>
         {
@@ -120,10 +163,14 @@ public partial class MainWindow : Window
         Stage.Photo = ToAvalonia(photo);
         old?.Dispose();
         Ctl<TextBlock>("PhotoName").Text = path is null ? "Untitled" : Path.GetFileName(path);
-        Ctl<TextBlock>("PhotoInfo").Text = $"{photo.Width} × {photo.Height} px · saved at full size";
+        Ctl<TextBlock>("PhotoInfo").Text = FolderMode && _s.BatchFolder is { } f
+            ? $"Preview: the first of {_folderCount} photos in {Path.GetFileName(f)}"
+            : $"{photo.Width} × {photo.Height} px · saved at full size";
+        _saved = false;
         if (_s.FitToWindow)
             ApplyFit();
         UpdateState();
+        RefreshOverlay();
     }
 
     public void SetWatermark(SKBitmap watermark, string? path)
@@ -135,14 +182,17 @@ public partial class MainWindow : Window
         Stage.Watermark = shown;
         Ctl<Image>("WatermarkThumb").Source = shown;
         old?.Dispose();
-        Ctl<TextBlock>("WatermarkName").Text = path is null ? "Untitled" : Path.GetFileName(path);
+        Ctl<TextBlock>("WatermarkName").Text = path is null ? (_s.UseText ? "Text" : "Untitled") : Path.GetFileName(path);
         Ctl<TextBlock>("WatermarkInfo").Text = $"{watermark.Width} × {watermark.Height} px";
         UpdateState();
+        RefreshOverlay();
     }
 
     /// <summary>Opens the watermark used last time, if it is still there.</summary>
     public async Task RestoreLastWatermark()
     {
+        if (_s.UseText)
+            return;
         if (_s.WatermarkFile is { } last && File.Exists(last))
             await LoadWatermark(last, quiet: true);
     }
@@ -200,6 +250,8 @@ public partial class MainWindow : Window
         try
         {
             var bmp = await Task.Run(() => Stamper.Load(path));
+            if (_s.UseText)
+                UseText(false, apply: false);
             SetWatermark(bmp, path);
             _s.WatermarkFile = path;
             _s.Save();
@@ -265,9 +317,11 @@ public partial class MainWindow : Window
         {
             await Task.Run(() =>
             {
-                using var stamped = Stamper.Stamp(photo, watermark, placement);
+                using var stamped = Stamper.StampFor(photo, watermark, placement, _photoPath);
                 Stamper.Save(stamped, path);
             });
+            _saved = true;
+            _lastOutput = path;
             SetStatus($"Saved {path} ({photo.Width} × {photo.Height}).", Good);
         }
         catch (Exception ex)
@@ -294,14 +348,7 @@ public partial class MainWindow : Window
         if (_watermark is null || _busy)
             return;
 
-        var start = _s.BatchFolder ?? (_photoPath is null ? _s.PhotoFolder : Path.GetDirectoryName(_photoPath));
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = "Stamp every image in this folder",
-            AllowMultiple = false,
-            SuggestedStartLocation = await FolderAt(start),
-        });
-        var folder = picked.FirstOrDefault()?.TryGetLocalPath();
+        var folder = FolderMode && _s.BatchFolder is { } chosen && Directory.Exists(chosen) ? chosen : await AskFolder();
         if (folder is null)
             return;
         _s.BatchFolder = folder;
@@ -318,7 +365,7 @@ public partial class MainWindow : Window
         _batchCancel = new CancellationTokenSource();
         var cancel = _batchCancel.Token;
         SetBusy(true);
-        Ctl<Button>("BatchButton").Content = "Stop batch";
+        Ctl<Button>("BatchButton").Content = "Stop";
         Ctl<Button>("BatchButton").IsEnabled = true;
         try
         {
@@ -335,6 +382,8 @@ public partial class MainWindow : Window
             if (result.Failed.Count > 0)
                 text += $" {result.Failed.Count} failed: {string.Join("; ", result.Failed.Take(3))}";
             SetStatus(text, result.Failed.Count > 0 || result.Skipped > 0 ? Warn : Good);
+            _saved = result.Done > 0;
+            _lastOutput = result.OutputFolder;
         }
         catch (Exception ex)
         {
@@ -344,7 +393,6 @@ public partial class MainWindow : Window
         {
             _batchCancel.Dispose();
             _batchCancel = null;
-            Ctl<Button>("BatchButton").Content = "Batch: stamp a folder…";
             SetBusy(false);
             _s.Save();
         }
@@ -366,6 +414,7 @@ public partial class MainWindow : Window
 
     private void SetPlacement(Placement p, bool syncSliders)
     {
+        MarkPlaced();
         Stage.Placement = p;
         _s.Placement = p;
         if (syncSliders)
@@ -378,6 +427,7 @@ public partial class MainWindow : Window
         }
 
         ShowValues();
+        RefreshOverlay();
     }
 
     private void ShowValues()
@@ -499,9 +549,14 @@ public partial class MainWindow : Window
 
     private void UpdateState()
     {
-        Ctl<StackPanel>("EmptyState").IsVisible = _photo is null;
+        Ctl<Grid>("EmptyState").IsVisible = _photo is null;
+        Ctl<Border>("WatermarkPrompt").IsVisible = _photo is not null && _watermark is null && !_busy;
+        Ctl<Button>("SaveButton").IsVisible = !FolderMode;
+        Ctl<Button>("BatchButton").IsVisible = FolderMode;
         Ctl<Button>("SaveButton").IsEnabled = !_busy && _photo is not null && _watermark is not null;
-        Ctl<Button>("BatchButton").IsEnabled = _batchCancel is not null || (!_busy && _watermark is not null);
+        Ctl<Button>("BatchButton").IsEnabled = _batchCancel is not null || (!_busy && _watermark is not null && (_s.BatchFolder is not null || !FolderMode));
+        Ctl<Button>("ShowFileButton").IsVisible = _lastOutput is not null && !_busy;
+        ShowSteps();
         Ctl<Button>("OpenPhotoButton").IsEnabled = !_busy;
         Ctl<Button>("OpenWatermarkButton").IsEnabled = !_busy;
         Ctl<Button>("ActualSizeButton").IsEnabled = _photo is not null;
@@ -545,6 +600,310 @@ public partial class MainWindow : Window
         catch
         {
             return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- add-ons (Store build: pxdWatermark.Pro.dll)
+
+    /// <summary>The photo, the watermark or the placement changed.</summary>
+    public event Action? StampChanged;
+
+    public (SKBitmap? Photo, string? Path) CurrentPhoto => (_photo, _photoPath);
+    public (SKBitmap? Watermark, string? Path) CurrentWatermark => (_watermark, _watermarkPath);
+    public Placement CurrentPlacement => Stage.Placement;
+
+    public void SetCustomWatermark(SKBitmap watermark, string name, string info)
+    {
+        SetWatermark(watermark, null);
+        Ctl<TextBlock>("WatermarkName").Text = name;
+        Ctl<TextBlock>("WatermarkInfo").Text = info;
+    }
+
+    /// <summary>Shows what the settings now say: the watermark (logo or text) and its placement (an add-on's presets).</summary>
+    public void ApplySettings()
+    {
+        SetPlacement(_s.Placement, syncSliders: true);
+        _loading = true;
+        Ctl<TextBox>("WmTextBox").Text = _s.WatermarkText;
+        _loading = false;
+        UseText(_s.UseText);
+    }
+
+    /// <summary>Adds a card to the side panel, under the watermark card.</summary>
+    public void AddSideCard(Control card) => Ctl<StackPanel>("SidePanel").Children.Insert(1, card);
+
+    public void AddToolbar(Control c) => Ctl<StackPanel>("ToolbarExtras").Children.Add(c);
+
+    private DispatcherTimer? _overlayTimer;
+    private int _overlayGen;
+
+    /// <summary>
+    /// With an add-on's stamping (<see cref="Stamper.Custom"/>), the preview shows its result, drawn on a smaller copy
+    /// of the photo a moment after the last change.
+    /// </summary>
+    public void RefreshOverlay()
+    {
+        StampChanged?.Invoke();
+        if (Stamper.Custom is null || _photo is null || _watermark is null)
+        {
+            Stage.Overlay = null;
+            return;
+        }
+
+        _overlayTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) =>
+        {
+            _overlayTimer!.Stop();
+            _ = DrawOverlay();
+        });
+        _overlayTimer.Stop();
+        _overlayTimer.Start();
+    }
+
+    private async Task DrawOverlay()
+    {
+        if (Stamper.Custom is not { } custom || _photo is not { } photo || _watermark is not { } mark)
+            return;
+        var gen = ++_overlayGen;
+        var placement = Stage.Placement;
+        var path = _photoPath;
+        try
+        {
+            var shown = await Task.Run(() =>
+            {
+                var scale = Math.Min(1, 1400.0 / Math.Max(photo.Width, photo.Height));
+                using var small = scale < 1 ? photo.Resize(new SKImageInfo((int)(photo.Width * scale), (int)(photo.Height * scale), SKColorType.Bgra8888, SKAlphaType.Premul), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)) : photo.Copy();
+                using var stamped = custom(small, mark, placement, path);
+                return ToAvalonia(stamped);
+            });
+            if (gen == _overlayGen)
+                Stage.Overlay = shown;
+        }
+        catch
+        {
+            Stage.Overlay = null;
+        }
+    }
+
+    // ---------------------------------------------------------------- first-use: modes, steps, text, drop
+
+    internal void SetMode(string mode)
+    {
+        if (_busy)
+        {
+            ShowModes();
+            return;
+        }
+
+        _s.Mode = mode;
+        _s.Save();
+        ShowModes();
+        UpdateState();
+        if (FolderMode && _s.BatchFolder is { } f && Directory.Exists(f) && _photo is null)
+            _ = LoadFolder(f);
+        SetStatus(FolderMode
+            ? "Pick a folder. Its first photo is shown so you can place the watermark; then stamp them all."
+            : "Open a photo, add your watermark, place it and save.", Info);
+    }
+
+    private void ShowModes()
+    {
+        Ctl<ToggleButton>("ModeOne").IsChecked = !FolderMode;
+        Ctl<ToggleButton>("ModeFolder").IsChecked = FolderMode;
+        Ctl<TextBlock>("EmptyTitle").Text = FolderMode ? "Drop a folder of photos here" : "Drop a photo here";
+        Ctl<TextBlock>("EmptySub").Text = FolderMode
+            ? "Every JPEG, PNG, WebP, BMP and GIF in it is stamped into a \"watermarked\" folder. The originals are never changed."
+            : "JPEG, PNG, WebP, BMP or GIF. The original is never changed.";
+        Ctl<Button>("EmptyOpen").Content = FolderMode ? "Choose a folder…" : "Open photo…";
+    }
+
+    private void ShowSteps()
+    {
+        var hasPhoto = _photo is not null;
+        var hasMark = _watermark is not null;
+        Step("OpenPhotoButton", 1, FolderMode ? (_s.BatchFolder is { } f && hasPhoto ? $"Folder · {_folderCount}" : "Folder") : "Photo", hasPhoto, !hasPhoto);
+        Step("OpenWatermarkButton", 2, _s.UseText ? "Text" : "Watermark", hasMark, hasPhoto && !hasMark);
+        Step("PlaceStep", 3, "Place it", hasPhoto && hasMark && _placed, hasPhoto && hasMark && !_placed);
+        var save = FolderMode ? (_batchCancel is not null ? "Stop" : _folderCount > 0 ? $"Stamp all {_folderCount}" : "Stamp them all") : "Save";
+        Step(FolderMode ? "BatchButton" : "SaveButton", 4, save, _saved, false, primary: true);
+    }
+
+    private void Step(string name, int n, string text, bool done, bool next, bool primary = false)
+    {
+        var circle = new Border
+        {
+            Width = 20, Height = 20, CornerRadius = new CornerRadius(10),
+            Background = done ? Good : primary ? new SolidColorBrush(Color.Parse("#04140C")) : next ? Info : new SolidColorBrush(Color.Parse("#2A3040")),
+            Child = new TextBlock
+            {
+                Text = done ? "✓" : n.ToString(), FontSize = 11, FontWeight = FontWeight.Bold,
+                Foreground = done || next ? new SolidColorBrush(Color.Parse("#04140C")) : primary ? Good : new SolidColorBrush(Color.Parse("#C9CFDB")),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            },
+        };
+        var label = new TextBlock { Text = text, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontWeight = next || primary ? FontWeight.SemiBold : FontWeight.Normal };
+        if (!primary)
+            label.Foreground = next ? Info : new SolidColorBrush(Color.Parse(done ? "#E8EAF0" : "#8A92A6"));
+        Ctl<Button>(name).Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { circle, label } };
+    }
+
+    private void MarkPlaced()
+    {
+        if (_loading || _placed || _photo is null || _watermark is null)
+            return;
+        _placed = true;
+        ShowSteps();
+    }
+
+    /// <summary>Switches between a logo image and a line of text as the watermark.</summary>
+    internal void UseText(bool text, bool apply = true)
+    {
+        _s.UseText = text;
+        Ctl<ToggleButton>("WmLogo").IsChecked = !text;
+        Ctl<ToggleButton>("WmText").IsChecked = text;
+        Ctl<ToggleButton>("TextLight").IsChecked = !_s.TextDark;
+        Ctl<ToggleButton>("TextDark").IsChecked = _s.TextDark;
+        Ctl<Grid>("LogoRow").IsVisible = !text;
+        Ctl<StackPanel>("TextRow").IsVisible = text;
+        if (!apply)
+            return;
+        if (text)
+        {
+            if (string.IsNullOrWhiteSpace(_s.WatermarkText))
+            {
+                _loading = true;
+                Ctl<TextBox>("WmTextBox").Text = _s.WatermarkText = TextMark.DefaultText;
+                _loading = false;
+            }
+
+            ApplyText();
+            Ctl<TextBox>("WmTextBox").Focus();
+            Ctl<TextBox>("WmTextBox").SelectAll();
+        }
+        else if (_s.WatermarkFile is { } file && File.Exists(file))
+            _ = LoadWatermark(file, quiet: true);
+        else
+        {
+            _watermark?.Dispose();
+            _watermark = null;
+            Stage.Watermark = null;
+            Ctl<Image>("WatermarkThumb").Source = null;
+            Ctl<TextBlock>("WatermarkName").Text = "None yet";
+            Ctl<TextBlock>("WatermarkInfo").Text = "Open a logo or signature image";
+            UpdateState();
+        }
+
+        _s.Save();
+    }
+
+    private void SetTextDark(bool dark)
+    {
+        _s.TextDark = dark;
+        Ctl<ToggleButton>("TextLight").IsChecked = !dark;
+        Ctl<ToggleButton>("TextDark").IsChecked = dark;
+        ApplyText();
+        _s.Save();
+    }
+
+    private void ApplyText()
+    {
+        var text = string.IsNullOrWhiteSpace(_s.WatermarkText) ? TextMark.DefaultText : _s.WatermarkText;
+        SetWatermark(TextMark.Render(text, _s.TextDark), null);
+        Ctl<TextBlock>("WatermarkName").Text = "Text";
+        Ctl<TextBlock>("WatermarkInfo").Text = text;
+    }
+
+    private async Task PickFolder()
+    {
+        if (_busy)
+            return;
+        var folder = await AskFolder();
+        if (folder is not null)
+            await LoadFolder(folder);
+    }
+
+    private async Task<string?> AskFolder()
+    {
+        var start = _s.BatchFolder ?? (_photoPath is null ? _s.PhotoFolder : Path.GetDirectoryName(_photoPath));
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Stamp every image in this folder",
+            AllowMultiple = false,
+            SuggestedStartLocation = await FolderAt(start),
+        });
+        return picked.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    /// <summary>Folder mode: remembers the folder and shows its first photo to place the watermark on.</summary>
+    private async Task LoadFolder(string folder)
+    {
+        var files = Batch.FilesIn(folder, _watermarkPath);
+        if (files.Count == 0)
+        {
+            SetStatus($"No images in {folder} (looked for {string.Join(", ", Stamper.InputExtensions)}).", Warn);
+            return;
+        }
+
+        _s.BatchFolder = folder;
+        _folderCount = files.Count;
+        if (!FolderMode)
+        {
+            _s.Mode = "folder";
+            ShowModes();
+        }
+
+        await LoadPhoto(files[0]);
+        SetStatus($"{files.Count} photo{(files.Count == 1 ? "" : "s")} in {folder}. The first is shown: "
+                  + (_watermark is null ? "add your watermark and place it." : $"place the watermark, then Stamp all {files.Count}."), Good);
+    }
+
+    private async Task OnDrop(DragEventArgs e)
+    {
+        if (_busy)
+            return;
+        var paths = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
+        if (paths.FirstOrDefault(Directory.Exists) is { } dir)
+        {
+            await LoadFolder(dir);
+            return;
+        }
+
+        var image = paths.FirstOrDefault(p => File.Exists(p) && Stamper.IsImage(p));
+        if (image is null)
+        {
+            SetStatus("That isn't an image this app can read (JPEG, PNG, WebP, BMP or GIF).", Warn);
+            return;
+        }
+
+        // Dropped on the watermark card, or a photo is in and there's no watermark yet: it's the watermark.
+        var onCard = e.Source is Visual v && v.FindAncestorOfType<ScrollViewer>(includeSelf: true) is { } sv && sv != Viewer;
+        if (onCard || (_photo is not null && _watermark is null))
+            await LoadWatermark(image, quiet: false);
+        else
+        {
+            if (FolderMode)
+            {
+                _s.Mode = "one";
+                ShowModes();
+            }
+
+            await LoadPhoto(image);
+        }
+    }
+
+    private static void ShowInExplorer(string? path)
+    {
+        if (path is null)
+            return;
+        try
+        {
+            var psi = File.Exists(path)
+                ? new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+                : new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true };
+            System.Diagnostics.Process.Start(psi)?.Dispose();
+        }
+        catch
+        {
+            /* no Explorer */
         }
     }
 

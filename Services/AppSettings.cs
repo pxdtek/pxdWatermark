@@ -25,6 +25,17 @@ public sealed class AppSettings
 
     public bool FitToWindow { get; set; } = true;
 
+    /// <summary>"one" (a photo) or "folder" (stamp a whole folder).</summary>
+    public string Mode { get; set; } = "one";
+
+    /// <summary>The watermark is a line of text instead of a logo image.</summary>
+    public bool UseText { get; set; }
+
+    public string WatermarkText { get; set; } = "";
+
+    /// <summary>Dark text instead of white.</summary>
+    public bool TextDark { get; set; }
+
     /// <summary>%APPDATA%\pxdWatermark, or the folder in PXDWM_DATA (used by tests to keep the real settings untouched).</summary>
     public static string Folder =>
         Environment.GetEnvironmentVariable("PXDWM_DATA") is { Length: > 0 } custom

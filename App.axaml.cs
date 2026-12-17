@@ -20,8 +20,11 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
         {
-            var window = new MainWindow(AppSettings.Load());
+            var settings = AppSettings.Load();
+            var window = new MainWindow(settings);
             pxdStandard.pxdChrome.RememberPlacement(window, "main");
+            // Store build only: the Pro add-on (pxdWatermark.Pro.dll) if it ships next to the exe.
+            Extensions.ProLoader.Load(new Extensions.ProHost(window, settings));
             lifetime.MainWindow = window;
 
             var restoreTo = window.WindowState;

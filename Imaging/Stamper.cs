@@ -86,6 +86,25 @@ public static class Stamper
         return dst;
     }
 
+    /// <summary>
+    /// An add-on's own way of stamping (pxd Watermark Pro: tiled patterns, text with fields); null = the plain stamp.
+    /// Gets the photo, the watermark, the placement and the photo's file (if any).
+    /// </summary>
+    public static Func<SKBitmap, SKBitmap, Placement, string?, SKBitmap>? Custom { get; set; }
+
+    /// <summary>An add-on's last step before a stamped image is written (resizing for the web); gets the output path.</summary>
+    public static Func<SKBitmap, string, SKBitmap>? BeforeSave { get; set; }
+
+    /// <summary>Saves every output with this extension instead of the photo's own (an add-on's "export for the web").</summary>
+    public static string? ForceExtension { get; set; }
+
+    /// <summary>JPEG and WebP quality for saved files (an add-on may change it).</summary>
+    public static int Quality { get; set; } = 92;
+
+    /// <summary>Stamps with the add-on's way if there is one, else <see cref="Stamp"/>.</summary>
+    public static SKBitmap StampFor(SKBitmap photo, SKBitmap watermark, Placement p, string? photoPath) =>
+        Custom is { } custom ? custom(photo, watermark, p, photoPath) : Stamp(photo, watermark, p);
+
     /// <summary>A new bitmap the size of <paramref name="photo"/> with the watermark drawn on it.</summary>
     public static SKBitmap Stamp(SKBitmap photo, SKBitmap watermark, Placement p)
     {
@@ -123,15 +142,27 @@ public static class Stamper
     /// </summary>
     public static string OutputExtension(string sourcePath)
     {
+        if (ForceExtension is { Length: > 0 } forced)
+            return forced;
         var ext = Path.GetExtension(sourcePath).ToLowerInvariant();
         return ext is ".jpg" or ".jpeg" or ".png" or ".webp" ? ext : ".png";
     }
 
     /// <summary>Encodes in the format the file name asks for and writes it (via a temp file, so a failed save leaves no half file).</summary>
-    public static void Save(SKBitmap bitmap, string path, int quality = 92)
+    public static void Save(SKBitmap bitmap, string path, int quality = -1)
     {
+        if (quality < 0)
+            quality = Quality;
         var format = FormatFor(path);
         SKBitmap? flat = null;
+        SKBitmap? resized = null;
+        if (BeforeSave is { } before)
+        {
+            var changed = before(bitmap, path);
+            if (!ReferenceEquals(changed, bitmap))
+                bitmap = resized = changed;
+        }
+
         try
         {
             var source = bitmap;
@@ -157,6 +188,7 @@ public static class Stamper
         finally
         {
             flat?.Dispose();
+            resized?.Dispose();
         }
     }
 

@@ -8,6 +8,11 @@
 
 ## Features
 
+- **Four steps, shown at the top.** ① Photo › ② Watermark › ③ Place it › ④ Save, each with a tick once it's done. Drop a photo anywhere on the window (or a folder, or your logo once a photo is in).
+- **No logo? Use text.** Switch the watermark to **Text** and type a line such as "© 2026 Your name" (white or black, one bold font). It's placed, sized, turned and batched just like a logo.
+- **One photo | A whole folder.** In folder mode, pick (or drop) a folder: its first photo is shown to place the watermark on, then **Stamp all** does every image.
+- **Open folder** after saving shows the saved file (or the `watermarked` folder) in Explorer.
+
 - **Drag to place.** Grab the watermark and move it, or click anywhere on the photo to drop it there. A dashed outline shows where it is.
 - **Size, opacity and rotation** sliders, with the value next to each.
 - **Nine quick spots.** Corners, edge middles or the center, a small margin in from the edge (rotation is taken into account, so a tilted logo doesn't poke out).
@@ -21,6 +26,10 @@
 - **Send feedback** from the toolbar: report a problem, ask a question or suggest an idea without leaving the app. You get a ticket number and a page to follow it, plus an answer by email if you leave an address. Diagnostic info (app version, system and its settings) is included only if you leave it ticked, and you can read it first.
 - **One copy at a time.** Starting it again (or opening a photo with it) brings the open window to the front instead of starting a second copy.
 - **Works with [pxd Toolkit](https://github.com/pxdtek/pxdToolkit):** same dark title bar as the other pxd apps, installed and kept up to date from there.
+
+## Microsoft Store version
+
+Being prepared for the Microsoft Store: free, with an optional one-time **Pro** add-on that adds new things (advanced text with fonts, outline, shadow and fields; a tiled pattern; presets; export for the web; a watch folder). Every feature here stays free. The Store build differs only where Store rules require it: the Store updates it (no self-update). It also appears in **Open with** for JPEG, PNG, WebP, BMP and GIF. Packaging: `packaging/build-msix.ps1`; listing and privacy policy: [`docs/store`](docs/store).
 
 ## Supported systems
 
@@ -48,11 +57,11 @@ The exe isn't code-signed, so SmartScreen may warn the first time: choose **More
 
 ## How to use
 
-1. **Open photo…** and pick the picture to stamp.
-2. **Open watermark…** and pick your logo or signature. A PNG with a transparent background looks best.
+1. Drop a photo on the window, or click **① Photo**.
+2. Drop your logo on the photo, or click **② Watermark** (a PNG with a transparent background looks best). No logo? Click **Use text** and type your name.
 3. Drag the watermark into place, or click one of the nine spots. Set **Size**, **Opacity** and **Rotation**.
 4. **Save stamped image…** writes a copy at full size (named `<photo>_watermarked` by default). It won't overwrite the original photo.
-5. For many photos: set it up on one of them, then **Batch: stamp a folder…** and pick the folder. The status line shows progress and where the copies went.
+5. For many photos: switch to **A whole folder**, pick the folder, place the watermark on the first photo shown, then **Stamp all**. The status line shows progress; **Open folder** shows where the copies went.
 
 | Keys | What it does |
 | --- | --- |

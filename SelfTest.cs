@@ -163,6 +163,30 @@ internal static class SelfTest
         Stamper.Save(photo, Path.Combine(samples, "lake-sunset.jpg"));
         Stamper.Save(watermark, Path.Combine(samples, "studio-logo.png"));
         RenderWindow("window-empty.png", null);
+        RenderWindow("window-folder.png", w => w.SetMode("folder"));
+        // The Store build's Pro add-on, when it sits next to the exe.
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, Extensions.ProLoader.FileName)))
+            RenderWindow("window-pro.png", w =>
+            {
+                Extensions.ProLoader.Load(new Extensions.ProHost(w, new AppSettings()));
+                Check("Pro add-on loaded", Extensions.ProLoader.Error is null && Extensions.ProLoader.Loaded.Count == 1, Extensions.ProLoader.Error ?? "");
+                w.SetPhoto(Stamper.Load(Path.Combine(samples, "lake-sunset.jpg")), Path.Combine(samples, "lake-sunset.jpg"));
+                w.SetWatermark(Stamper.Load(Path.Combine(samples, "studio-logo.png")), Path.Combine(samples, "studio-logo.png"));
+                Pump();
+                Thread.Sleep(400);
+                Pump();
+            });
+        RenderWindow("window-prompt.png", w =>
+        {
+            w.SetPhoto(Stamper.Load(Path.Combine(samples, "lake-sunset.jpg")), Path.Combine(samples, "lake-sunset.jpg"));
+            w.SetStatus("Opened lake-sunset.jpg (1600 × 1000). Now add your watermark.");
+        });
+        RenderWindow("window-text.png", w =>
+        {
+            w.SetPhoto(Stamper.Load(Path.Combine(samples, "lake-sunset.jpg")), Path.Combine(samples, "lake-sunset.jpg"));
+            w.UseText(true);
+            w.SetStatus("Text watermark. Drag it on the photo, or use the sliders.");
+        });
         RenderWindow("window.png", w =>
         {
             w.SetPhoto(Stamper.Load(Path.Combine(samples, "lake-sunset.jpg")), Path.Combine(samples, "lake-sunset.jpg"));

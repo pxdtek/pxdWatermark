@@ -13,14 +13,15 @@ internal static class Program
     public const string UpdateAsset = @"^pxdWatermark-.*-win-x64\.zip$";
 
     /// <summary>Runs that never update first: the build step.</summary>
-    public static readonly string[] NoUpdateArgs = ["--write-icon"];
+    public static readonly string[] NoUpdateArgs = ["--write-icon", "--store-assets"];
 
     [STAThread]
     public static int Main(string[] args)
     {
         // pxd standard rule 6: an installed copy updates itself before it opens, however it was started. A no-op for dev
         // builds (bin\), --self-test, PXD_NO_UPDATE=1, offline or when neither pxdtek.com nor GitHub answers in time; when it updated, the new copy is already starting.
-        if (!args.Any(a => NoUpdateArgs.Contains(a, StringComparer.OrdinalIgnoreCase))
+        // The Store updates the Store build itself; apps from the Store may not update themselves.
+        if (!args.Any(a => NoUpdateArgs.Contains(a, StringComparer.OrdinalIgnoreCase)) && !Platform.Packaged.IsPackaged
             && pxdStandard.pxdUpdate.BeforeStart(UpdateRepo, UpdateAsset, args))
             return 0;
 
@@ -32,6 +33,14 @@ internal static class Program
                 AppIcon.WritePng(iconPath);
             else
                 AppIcon.WriteIco(iconPath);
+            return 0;
+        }
+
+        // Build step: "--store-assets DIR" draws the MSIX logos (packaging\build-msix.ps1).
+        if (args is ["--store-assets", var assetDir])
+        {
+            BuildAvaloniaApp().SetupWithoutStarting();
+            StoreAssets.WriteLogos(assetDir);
             return 0;
         }
 

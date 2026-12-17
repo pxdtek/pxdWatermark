@@ -55,7 +55,7 @@ public static class Batch
                     target = Path.Combine(output, $"{Path.GetFileNameWithoutExtension(file)} ({n}){Stamper.OutputExtension(file)}");
 
                 using var photo = Stamper.Load(file);
-                using var stamped = Stamper.Stamp(photo, watermark, placement);
+                using var stamped = Stamper.StampFor(photo, watermark, placement, file);
                 Stamper.Save(stamped, target);
                 done++;
             }

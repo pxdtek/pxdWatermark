@@ -34,16 +34,31 @@
       </StackPanel>
     </Grid>
 
-    <!-- Toolbar -->
-    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14">
-      <Button x:Name="OpenPhotoButton" Content="Open photo…" Margin="0,0,8,0" />
-      <Button x:Name="OpenWatermarkButton" Content="Open watermark…" Margin="0,0,8,0" />
-      <Button x:Name="SaveButton" Content="Save stamped image…" Classes="primary" Margin="0,0,8,0" />
-      <Button x:Name="BatchButton" Content="Batch: stamp a folder…" Margin="0,0,8,0"
-              ToolTip.Tip="Stamps every image in a folder with the same position, size, opacity and rotation. Copies go into a &quot;watermarked&quot; folder inside it; the originals are not changed." />
-      <Button x:Name="FeedbackButton" Content="Send feedback" Classes="ghost" Margin="0,0,8,0"
-              ToolTip.Tip="Report a problem, ask a question or suggest an idea. You get a ticket to follow." />
-    </WrapPanel>
+    <!-- Mode and the four steps; each step is a button that does it, and gets a tick once done -->
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
+      <Border CornerRadius="999" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="3" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <ToggleButton x:Name="ModeOne" Content="One photo" Classes="chip" BorderThickness="0" />
+          <ToggleButton x:Name="ModeFolder" Content="A whole folder" Classes="chip" BorderThickness="0"
+                        ToolTip.Tip="Stamps every image in a folder the same way. Copies go into a &quot;watermarked&quot; folder inside it; the originals are not changed." />
+        </StackPanel>
+      </Border>
+      <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
+        <Button x:Name="OpenPhotoButton" Margin="0,0,6,0" Classes="step" />
+        <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <Button x:Name="OpenWatermarkButton" Margin="0,0,6,0" Classes="step" />
+        <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <Button x:Name="PlaceStep" Margin="0,0,6,0" Classes="step" ToolTip.Tip="Drag the watermark on the photo, click a spot, or use the sliders" />
+        <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <Button x:Name="SaveButton" Classes="primary" Margin="0,0,6,0" />
+        <Button x:Name="BatchButton" Classes="primary" Margin="0,0,6,0" />
+      </WrapPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="FeedbackButton" Content="Send feedback" Classes="ghost"
+                ToolTip.Tip="Report a problem, ask a question or suggest an idea. You get a ticket to follow." />
+        <StackPanel x:Name="ToolbarExtras" Orientation="Horizontal" Spacing="8" />
+      </StackPanel>
+    </Grid>
 
     <!-- Preview and side panel -->
     <Grid Grid.Row="2" ColumnDefinitions="*,300" ColumnSpacing="14">
@@ -53,21 +68,53 @@
           <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <v:StampCanvas x:Name="Preview" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12" />
           </ScrollViewer>
-          <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-            <TextBlock Text="Open a photo to start" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Classes="neon" />
-            <TextBlock Text="Then open your watermark (a PNG with a transparent background works best) and drag it into place."
-                       Classes="muted" TextWrapping="Wrap" MaxWidth="360" TextAlignment="Center" />
-          </StackPanel>
+          <!-- Nothing open yet: one big drop zone -->
+          <Grid x:Name="EmptyState" Margin="18" DragDrop.AllowDrop="True">
+            <Rectangle x:Name="DropRect" RadiusX="14" RadiusY="14" Stroke="#2B7C9A" StrokeThickness="2" StrokeDashArray="6,4" Fill="#0800C8FF" />
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+              <Border Width="72" Height="72" CornerRadius="18" HorizontalAlignment="Center" BoxShadow="0 0 24 0 #4400C8FF">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#00C8FF" Offset="0" />
+                    <GradientStop Color="#19F58C" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.Background>
+                <Viewbox Margin="12"><ContentControl x:Name="EmptyArt" /></Viewbox>
+              </Border>
+              <TextBlock x:Name="EmptyTitle" Text="Drop a photo here" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Classes="neon" />
+              <TextBlock x:Name="EmptySub" Text="JPEG, PNG, WebP, BMP or GIF. The original is never changed." Classes="muted" TextWrapping="Wrap" MaxWidth="380" TextAlignment="Center" />
+              <Button x:Name="EmptyOpen" Content="Open photo…" Classes="primary" HorizontalAlignment="Center" Margin="0,6,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <!-- A photo but no watermark yet -->
+          <Border x:Name="WatermarkPrompt" Classes="card" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20" Padding="16,12"
+                  Background="#E6161922" IsVisible="False">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Now add your watermark" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" />
+              <TextBlock Text="Drop your logo on the photo (a PNG with a see-through background looks best), or type a line of text." Classes="muted" FontSize="12" TextWrapping="Wrap" MaxWidth="380" TextAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                <Button x:Name="PromptLogo" Content="Open logo…" Classes="primary" />
+                <Button x:Name="PromptText" Content="Use text: © Your name" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
         </Grid>
       </Border>
 
       <ScrollViewer Grid.Column="1">
-        <StackPanel Spacing="12">
+        <StackPanel x:Name="SidePanel" Spacing="12">
 
           <Border Classes="card" Padding="16">
             <StackPanel Spacing="12">
-              <TextBlock Text="WATERMARK" Classes="label" />
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="WATERMARK" Classes="label" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                  <ToggleButton x:Name="WmLogo" Content="Logo" Classes="chip small" />
+                  <ToggleButton x:Name="WmText" Content="Text" Classes="chip small" />
+                </StackPanel>
+              </Grid>
+              <Grid x:Name="LogoRow" ColumnDefinitions="Auto,*" ColumnSpacing="10">
                 <Border Width="56" Height="56" CornerRadius="8" Background="#0B0E13" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1">
                   <Image x:Name="WatermarkThumb" Margin="4" Stretch="Uniform" />
                 </Border>
@@ -76,6 +123,13 @@
                   <TextBlock x:Name="WatermarkInfo" Text="Open a logo or signature image" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
+              <StackPanel x:Name="TextRow" Spacing="8" IsVisible="False">
+                <TextBox x:Name="WmTextBox" PlaceholderText="© 2026 Your name" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ToggleButton x:Name="TextLight" Content="White" Classes="chip small" />
+                  <ToggleButton x:Name="TextDark" Content="Black" Classes="chip small" />
+                </StackPanel>
+              </StackPanel>
 
               <Grid ColumnDefinitions="64,*,44" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
                 <TextBlock Text="Size" VerticalAlignment="Center" ToolTip.Tip="Watermark width, as a share of the photo's width" />
@@ -116,9 +170,10 @@
     </Grid>
 
     <!-- Status line -->
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="2,12,0,0">
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="2,12,0,0">
       <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#19F58C" VerticalAlignment="Center" Classes="pulse" />
       <TextBlock x:Name="StatusText" Grid.Column="1" Text="Ready" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <Button x:Name="ShowFileButton" Grid.Column="2" Content="Open folder" Classes="ghost" MinHeight="26" Padding="10,2" FontSize="12" IsVisible="False" />
     </Grid>
   </Grid>
 </Window>

@@ -229,6 +229,19 @@
       <Setter Property="BoxShadow" Value="0 0 18 0 #5519F58C" />
     </Style>
 
+    <Style Selector="ToggleButton.chip.small">
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <!-- The step strip: ① Photo › ② Watermark › ③ Place it › ④ Save -->
+    <Style Selector="Button.step">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+
     <Style Selector="ScrollViewer">
       <Setter Property="AllowAutoHide" Value="True" />
     </Style>

@@ -41,6 +41,18 @@ public sealed class StampCanvas : Control
         set { _watermark = value; InvalidateVisual(); }
     }
 
+    /// <summary>
+    /// The whole stamped picture drawn by an add-on's stamping (a tiled pattern…), shown instead of the photo and the
+    /// watermark; the dashed box still shows where the watermark is placed.
+    /// </summary>
+    public Bitmap? Overlay
+    {
+        get => _overlay;
+        set { _overlay = value; InvalidateVisual(); }
+    }
+
+    private Bitmap? _overlay;
+
     public Placement Placement
     {
         get => _placement;
@@ -73,7 +85,7 @@ public sealed class StampCanvas : Control
         if (_photo is null)
             return;
         var bounds = new Rect(PhotoSize * _zoom);
-        context.DrawImage(_photo, new Rect(_photo.Size), bounds);
+        context.DrawImage(_overlay ?? _photo, new Rect((_overlay ?? _photo).Size), bounds);
         context.DrawRectangle(Brushes.Transparent, PhotoEdge, bounds);   // also makes the whole photo clickable
         if (_watermark is null)
             return;
@@ -82,8 +94,9 @@ public sealed class StampCanvas : Control
         var rect = new Rect(-size.Width / 2, -size.Height / 2, size.Width, size.Height);
         using (context.PushTransform(Matrix.CreateRotation(_placement.Rotation * Math.PI / 180) * Matrix.CreateTranslation(center.X, center.Y)))
         {
-            using (context.PushOpacity(Math.Clamp(_placement.Opacity, 0, 1)))
-                context.DrawImage(_watermark, new Rect(_watermark.Size), rect);
+            if (_overlay is null)
+                using (context.PushOpacity(Math.Clamp(_placement.Opacity, 0, 1)))
+                    context.DrawImage(_watermark, new Rect(_watermark.Size), rect);
             context.DrawRectangle(null, Outline, rect.Inflate(1));
         }
     }
